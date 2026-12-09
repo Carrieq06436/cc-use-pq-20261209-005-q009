@@ -1,0 +1,9 @@
+{
+  "name": "campus-service-hours",
+  "type": "module",
+  "private": true,
+  "version": "1.0.0",
+  "engines": {"node":"22.23.4"},
+  "scripts": {"start":"node serve.js","build":"node delivery/package.js","test":"node --test tests/*.test.js","acceptance":"node delivery/acceptance.js"},
+  "dependencies": {"rollup":"3.29.5","playwright-core":"1.56.0"}
+}
