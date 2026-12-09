@@ -16,7 +16,9 @@ export function summaryRows(rows) {
 
 export function screen({ data, mode, catalog, student }) {
   const options = catalog.people.map(item =>
-    `<option value="${item.id}"${item.id === student ? ' selected' : ''}>${escape(item.title)}</option>`).join('');
+    `<option value="${item.id}"${item.id === student ? ' selected' : ''}>${escape(item.title)}${item.unit ? ' · ' + escape(item.unit) : ''}</option>`).join('');
+  const mergeChips = (data.merges ?? []).map(item =>
+    `<button type="button" class="merge-chip" data-merge="${item.id}">${item.id} · ${item.status === 'confirmed' ? '合并已办结' : '合并拟认中'}${item.minutes == null ? '' : ' · ' + item.minutes + ' 分钟'}</button>`).join('');
   const state = JSON.stringify({ student, catalog }).replaceAll('<', '\\u003c');
   return `<!doctype html>
 <html lang="zh-CN">
@@ -39,10 +41,12 @@ export function screen({ data, mode, catalog, student }) {
   <div class="headerline"><h1 id="summary-title">我的工时档案</h1>
     <div class="buttons"><button id="apply" type="button" class="primary">登记工时</button>
     <button id="upload" type="button">收录出勤</button>
+    <button id="merge" type="button">档案合并</button>
     <button id="report" type="button">月度凭证</button>
     <button id="office" type="button">组织清册</button></div>
   </div>
   <p>2026 年 11 月有效工时 <strong id="total">${data.summary.minutes}</strong> 分钟</p>
+  ${mergeChips ? `<div class="merge-links" aria-label="进行中的档案合并">${mergeChips}</div>` : ''}
   <div class="tablebox"><table>
   <thead><tr><th>申请</th><th>活动</th><th>服务日</th><th>状态</th><th>认定</th><th>证明</th></tr></thead>
   <tbody id="records">${summaryRows(data.claims)}</tbody>

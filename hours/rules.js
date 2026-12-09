@@ -2,15 +2,21 @@ export const offices = [
   { id: 'library', title: '图书馆服务组', officer: 'qin' },
   { id: 'community', title: '社区联络组', officer: 'tang' },
 ];
+export const mergeOfficers = [
+  { id: 'lu', title: '陆衡', role: '学籍档案合并核验员' },
+];
 export const people = [
   { id: 'jia', title: '林嘉' },
   { id: 'mao', title: '沈茂' },
+  { id: 'linold', title: '林知夏', unit: '旧院系 · 图书资料系', archive: 'old' },
+  { id: 'linnew', title: '林知夏', unit: '新院系 · 社区发展学院', archive: 'new' },
 ];
 const oneOffShifts = [
   { id: 'shelf', title: '图书整理', office: 'library', day: '2026-11-20', start: 540, end: 780 },
   { id: 'help', title: '社区导览', office: 'community', day: '2026-11-20', start: 600, end: 900 },
   { id: 'reading', title: '阅览室协助', office: 'library', day: '2026-11-21', start: 510, end: 750 },
   { id: 'exhibit', title: '校园导览', office: 'community', day: '2026-11-21', start: 540, end: 780 },
+  { id: 'open-day', title: '校友返校开放日', office: 'community', day: '2026-11-23', start: 480, end: 1020 },
   { id: 'late-event', title: '交流活动夜场', office: 'community', day: '2026-11-30', start: 1260, end: 1440 },
   { id: 'early-event', title: '交流活动收尾', office: 'community', day: '2026-12-01', start: 0, end: 120 },
 ];
@@ -61,6 +67,15 @@ function lookup(list, id, code, label) {
 export const person = id => lookup(people, id, 'person', '志愿者');
 export const shift = id => lookup(shifts, id, 'shift', '项目');
 export const office = id => lookup(offices, id, 'office', '组织');
+export const mergeOfficer = id => lookup(mergeOfficers, id, 'merge-officer', '档案合并核验员');
+
+export function ticket(value) {
+  if (value === undefined || value === null || value === '') return undefined;
+  if (typeof value !== 'string' || !/^[A-Z0-9][A-Z0-9-]{3,23}$/.test(value.trim())) {
+    throw invalid('ticket', '签到凭证编号须为 4–24 位大写字母、数字或连字符');
+  }
+  return value.trim();
+}
 
 export function integer(value, min, max = Number.MAX_SAFE_INTEGER) {
   if (!Number.isSafeInteger(value) || value < min || value > max) {

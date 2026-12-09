@@ -6,7 +6,7 @@ export function overlap(left, right) {
   return left.start < right.end && right.start < left.end;
 }
 
-function compress(rows) {
+export function compress(rows) {
   const ordered = rows.slice().sort((left, right) => left.start - right.start || left.end - right.end);
   const result = [];
   for (const row of ordered) {

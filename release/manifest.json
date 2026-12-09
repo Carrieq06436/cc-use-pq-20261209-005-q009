@@ -1,0 +1,79 @@
+{
+  "schema": 1,
+  "files": {
+    "compact": [
+      {
+        "path": "home.js",
+        "entry": true,
+        "source": "home.js",
+        "bytes": 4553,
+        "sha256": "6d3e68bd609eeed5396332bfb239297386cc6f98373cd5fccd3e999a62ef5bd9"
+      },
+      {
+        "path": "submit-d5da1188.js",
+        "entry": false,
+        "source": "submit.js",
+        "bytes": 3611,
+        "sha256": "083d672868631d30240e2d0c8084602e13ab243b0b915d9324ab8d6664574259"
+      },
+      {
+        "path": "inspect-1e046f53.js",
+        "entry": false,
+        "source": "inspect.js",
+        "bytes": 4839,
+        "sha256": "eb8c52fd652f404d859aea796ef877c4ca8b0b706abdf042b285ea4bd98bac21"
+      },
+      {
+        "path": "report-a790ecd6.js",
+        "entry": false,
+        "source": "report.js",
+        "bytes": 1758,
+        "sha256": "8d518f685e2289ccb958344023b448fec1300785543c3c8f50d6b2a2bdb48968"
+      },
+      {
+        "path": "office-view-98a5e9ca.js",
+        "entry": false,
+        "source": "office-view.js",
+        "bytes": 2195,
+        "sha256": "cd8739f47bcc76098b2ca1f5978ade17b90807016b7c8c58fdea2c9d60f6314d"
+      },
+      {
+        "path": "merge-74c72f43.js",
+        "entry": false,
+        "source": "merge.js",
+        "bytes": 16843,
+        "sha256": "18c8237f26a9fcee8fbc354a896a50ae4be14904781d5637f928cf8a6e44cb23"
+      },
+      {
+        "path": "forms-62272f12.js",
+        "entry": false,
+        "source": null,
+        "bytes": 2554,
+        "sha256": "277f01a42c6f686878c1d165a8564236d246b7539fe073e0b5e261244a882947"
+      },
+      {
+        "path": "compare-c1fd04ae.js",
+        "entry": false,
+        "source": "compare.js",
+        "bytes": 2244,
+        "sha256": "20e592848b3e653ec1b0e5ca72b1c3caea41beaa63b48fea4f9aa8792db969b8"
+      },
+      {
+        "path": "day-view-3bfc87cc.js",
+        "entry": false,
+        "source": "day-view.js",
+        "bytes": 1936,
+        "sha256": "f0549bcccb5c465a33fa4895edcfac56bfb7e32e4660cadf8623c2a8057514bd"
+      }
+    ],
+    "full": [
+      {
+        "path": "home.js",
+        "entry": true,
+        "source": "home.js",
+        "bytes": 39842,
+        "sha256": "44863d85e50f9a9ae631f625d4a059c112e73e6c2fe32a9ea080aeb46ad5d8f8"
+      }
+    ]
+  }
+}

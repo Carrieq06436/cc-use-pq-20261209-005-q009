@@ -5,7 +5,7 @@ import { audit } from './verify.js';
 import { conflict, formKey } from '../hours/rules.js';
 
 export function blank() {
-  return { schema: 1, seq: 0, next: 1, evidence: {}, claims: [], receipts: {} };
+  return { schema: 1, seq: 0, next: 1, mergeNext: 1, evidence: {}, claims: [], merges: [], receipts: {} };
 }
 
 export function persist(path, data) {
@@ -35,6 +35,8 @@ export class Vault {
     this.write = write;
     try {
       this.#state = JSON.parse(readFileSync(path, 'utf8'));
+      this.#state.merges ??= [];
+      this.#state.mergeNext ??= 1;
       audit(this.#state);
     } catch (error) {
       if (error.code !== 'ENOENT') throw error;

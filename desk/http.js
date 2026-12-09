@@ -4,7 +4,6 @@ import { readFile } from 'node:fs/promises';
 import { HoursError, invalid, missing, integer } from '../hours/rules.js';
 import { screen } from '../browser/screen.js';
 import { modes } from '../delivery/files.js';
-
 function query(url, key, fallback) {
   const values = url.searchParams.getAll(key);
   if (values.length > 1) throw invalid('query', '不能重复指定 ' + key);
@@ -75,6 +74,34 @@ async function caseRequest(desk, request, reply, url, id, action) {
   return json(reply, 200, desk.inspect(id));
 }
 
+async function mergeRequest(desk, request, reply, url, id, action) {
+  if (!id) {
+    if (request.method === 'POST') {
+      const input = await payload(request);
+      const result = desk.createMerge(input.actor, input);
+      return json(reply, result.replayed ? 200 : result.created ? 201 : 200, result);
+    }
+    check(request, reply, 'GET');
+    return json(reply, 200, desk.listMerges(query(url, 'student', '')));
+  }
+  if (action === 'confirm') {
+    check(request, reply, 'POST');
+    const input = await payload(request);
+    return json(reply, 200, desk.confirmMerge(id, input.actor, input));
+  }
+  if (action === 'resolve') {
+    check(request, reply, 'POST');
+    const input = await payload(request);
+    return json(reply, 200, desk.resolveMergeIssue(id, input.actor, input));
+  }
+  if (action === 'report') {
+    check(request, reply, 'GET');
+    return json(reply, 200, desk.mergeReport(id, query(url, 'month', '2026-11')));
+  }
+  check(request, reply, 'GET');
+  return json(reply, 200, desk.merge(id));
+}
+
 export async function makeServer(desk, assets, logger = console) {
   const style = await readFile(new URL('../browser/hours.css', import.meta.url));
   return createServer(async (request, reply) => {
@@ -134,6 +161,8 @@ export async function makeServer(desk, assets, logger = console) {
       }
       const claim = path.match(/^\/api\/claims\/(H[1-9]\d*)(?:\/(confirm|certificate|compare))?$/);
       if (claim) return await caseRequest(desk, request, reply, url, ...claim.slice(1));
+      const merge = path.match(/^\/api\/merges(?:\/(M[1-9]\d*)(?:\/(confirm|resolve|report))?)?$/);
+      if (merge) return await mergeRequest(desk, request, reply, url, merge[1], merge[2]);
       throw missing('route', '找不到此入口');
     } catch (error) {
       if (reply.destroyed) return;

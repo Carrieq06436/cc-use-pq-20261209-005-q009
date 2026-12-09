@@ -1,9 +1,10 @@
 import { compareClaim } from '../hours/comparison.js';
 import { explainDay, organizationReport } from '../hours/reconcile.js';
 import { offices, office, people, person, shift, shifts, interval,
-  words, conflict, forbidden, invalid, missing, integer, period } from '../hours/rules.js';
+  words, conflict, forbidden, invalid, missing, integer, period, mergeOfficers } from '../hours/rules.js';
 import { proofOf, historyOf, recordProof, shareOf, submission } from '../hours/evidence.js';
 import { quote, totalOf } from '../hours/allocate.js';
+import { allowMergeActor, derivePlan, mergeMonthlyReport, requireMerge, stableStringify } from '../hours/merge.js';
 
 function claimOf(data, id) {
   const claim = data.claims.find(item => item.id === id);
@@ -31,7 +32,7 @@ export class HoursDesk {
   }
 
   catalog() {
-    return structuredClone({ people, shifts, offices });
+    return structuredClone({ people, shifts, offices, mergeOfficers });
   }
 
   home(student) {
@@ -39,6 +40,11 @@ export class HoursDesk {
     return this.vault.read(state => ({ seq: state.seq,
       claims: state.claims.filter(claim => claim.student === student).map(claim => line(state, claim)),
       summary: totalOf(state, student, '2026-11'),
+      merges: state.merges
+        .filter(merge => merge.oldStudent === student || merge.newStudent === student)
+        .map(merge => ({ id: merge.id, status: merge.status,
+          other: merge.oldStudent === student ? merge.newStudent : merge.oldStudent,
+          minutes: merge.confirmation?.minutes ?? null })),
     }));
   }
 
@@ -148,5 +154,135 @@ export class HoursDesk {
     person(student);
     period(month);
     return this.vault.read(state => totalOf(state, student, month));
+  }
+
+  listMerges(student = '') {
+    if (student) person(student);
+    return this.vault.read(state => state.merges
+      .filter(merge => !student || merge.oldStudent === student || merge.newStudent === student)
+      .map(merge => ({ id: merge.id, oldStudent: merge.oldStudent, newStudent: merge.newStudent,
+        status: merge.status, revision: merge.revision,
+        minutes: merge.confirmation?.minutes ?? null, createdAt: merge.createdAt,
+        confirmedAt: merge.confirmedAt ?? null })));
+  }
+
+  merge(id) {
+    return this.vault.read(state => {
+      const merge = requireMerge(state, id);
+      return { merge: structuredClone(merge), plan: derivePlan(state, merge) };
+    });
+  }
+
+  mergeReport(id, month) {
+    period(month);
+    return this.vault.read(state => mergeMonthlyReport(requireMerge(state, id), month));
+  }
+
+  createMerge(actor, body) {
+    allowMergeActor(actor);
+    const oldStudent = person(body.oldStudent).id;
+    const newStudent = person(body.newStudent).id;
+    if (oldStudent === newStudent) throw invalid('merge-pair', '旧档与新档必须是两份不同档案');
+    const note = body.note === undefined || body.note === null || body.note === ''
+      ? '台内发起重复档案合并核对' : words(body.note);
+    return this.vault.post(actor, body.request,
+      ['merge-create', oldStudent, newStudent, note], state => {
+        const existing = state.merges.find(merge => merge.oldStudent === oldStudent && merge.newStudent === newStudent);
+        if (existing) {
+          return { merge: existing, plan: derivePlan(state, existing), created: false };
+        }
+        const merge = { id: 'M' + state.mergeNext++, oldStudent, newStudent, status: 'open',
+          revision: 1, createdBy: actor, createdAt: this.clock().toISOString(), note,
+          resolutions: {}, confirmation: null };
+        state.merges.push(merge);
+        return { merge, plan: derivePlan(state, merge), created: true };
+      });
+  }
+
+  resolveMergeIssue(id, actor, body) {
+    allowMergeActor(actor);
+    const choice = body.choice;
+    if (!['union', 'old', 'new', 'exclude'].includes(choice)) {
+      throw invalid('choice', '请选择归属判定方式');
+    }
+    const issueId = typeof body.issueId === 'string' && /^attr-H[1-9]\d*-H[1-9]\d*$/.test(body.issueId)
+      ? body.issueId : invalid('merge-issue', '归属待判定事项编号无效');
+    const note = words(body.note);
+    return this.vault.post(actor, body.request,
+      ['merge-resolve', id, issueId, choice, note], state => {
+        const merge = requireMerge(state, id);
+        if (merge.status !== 'open') throw conflict('merge-closed', '合并已办结，归属判定不能再修改');
+        const plan = derivePlan(state, merge);
+        const issue = plan.issues.find(item => item.id === issueId);
+        if (!issue) throw missing('merge-issue', '没有这项归属待判定历史');
+        merge.resolutions[issueId] = { choice, note, actor, at: this.clock().toISOString() };
+        merge.revision += 1;
+        return { merge, plan: derivePlan(state, merge) };
+      });
+  }
+
+  confirmMerge(id, actor, body) {
+    allowMergeActor(actor);
+    const revision = integer(body.version ?? body.revision, 1);
+    const expectedMinutes = integer(body.expectedMinutes, 0);
+    if (!Array.isArray(body.rows) || body.rows.length > 80) {
+      throw invalid('rows', '须提交合并拟认的生效区段');
+    }
+    const rows = body.rows.map(row => ({
+      day: typeof row?.day === 'string' ? row.day : invalid('rows', '区段日期无效'),
+      start: integer(row?.start, 0, 1440),
+      end: integer(row?.end, 0, 1440),
+      minutes: integer(row?.minutes, 0, 1440),
+      sources: Array.isArray(row?.sources) ? row.sources : invalid('rows', '区段归属无效'),
+      issueIds: Array.isArray(row?.issueIds) ? row.issueIds : [],
+    }));
+    const note = words(body.note);
+    return this.vault.post(actor, body.request,
+      ['merge-confirm', id, revision, expectedMinutes, rows, note], state => {
+        const merge = requireMerge(state, id);
+        if (merge.status === 'confirmed') {
+          return { merge, plan: derivePlan(state, merge), result: merge.confirmation, alreadyConfirmed: true };
+        }
+        if (merge.revision !== revision) {
+          throw conflict('merge-moved', '合并拟认已变化，请重新读取后再确认', { revision: merge.revision });
+        }
+        const plan = derivePlan(state, merge);
+        const openIssues = plan.issues.filter(issue => !issue.resolution);
+        if (openIssues.length) {
+          throw conflict('merge-unresolved', '还有不能直接确认归属的历史，须先由有权人员判定',
+            { issues: openIssues.map(issue => ({ id: issue.id, reason: issue.reason, nextStep: issue.nextStep })) });
+        }
+        if (plan.stale.length) {
+          throw conflict('merge-proof-moved', '合并拟认依据的证明有更新，须分清并重看相关部分后再确认',
+            { stale: plan.stale.map(item => ({ claimId: item.claimId, proofRev: item.proofRev,
+              currentProofRev: item.currentProofRev, segments: item.segments })) });
+        }
+        if (expectedMinutes !== plan.totals.adoptedMinutes ||
+          stableStringify(rows) !== stableStringify(plan.ledger)) {
+          throw conflict('merge-moved', '合并拟认的可采用区段已变化，请刷新核对后重新确认',
+            { minutes: plan.totals.adoptedMinutes });
+        }
+        const confirmation = {
+          version: merge.revision + 1,
+          status: 'confirmed',
+          confirmedBy: actor,
+          at: this.clock().toISOString(),
+          note,
+          oldStudent: merge.oldStudent,
+          newStudent: merge.newStudent,
+          oldIdentity: structuredClone(person(merge.oldStudent)),
+          newIdentity: structuredClone(person(merge.newStudent)),
+          ledger: plan.ledger,
+          minutes: plan.totals.adoptedMinutes,
+          totals: plan.totals,
+          overlapPairs: plan.overlapPairs,
+          resolutions: plan.issues.map(issue => ({ id: issue.id, ...issue.resolution })),
+        };
+        merge.confirmation = confirmation;
+        merge.status = 'confirmed';
+        merge.confirmedAt = confirmation.at;
+        merge.revision = confirmation.version;
+        return { merge, plan, result: confirmation };
+      });
   }
 }

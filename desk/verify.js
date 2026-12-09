@@ -1,6 +1,7 @@
-import { person, shift, office } from '../hours/rules.js';
+import { person, shift, office, mergeOfficers } from '../hours/rules.js';
 import { identity, submission } from '../hours/evidence.js';
 import { count, overlap } from '../hours/allocate.js';
+import { MERGE_CHOICES } from '../hours/merge.js';
 
 const require = (truth, condition) => {
   if (!truth) throw Error('工时档案核验失败：' + condition);
@@ -67,12 +68,49 @@ function verifyClaims(state) {
   }
 }
 
+function verifyMerges(state) {
+  require(Array.isArray(state.merges) && Number.isSafeInteger(state.mergeNext) && state.mergeNext > 0,
+    '合并档案集合非法');
+  const ids = new Set();
+  for (const merge of state.merges) {
+    require(/^M[1-9]\d*$/.test(merge.id) && !ids.has(merge.id) &&
+      Number(merge.id.slice(1)) < state.mergeNext, '合并编号非法');
+    ids.add(merge.id);
+    person(merge.oldStudent);
+    person(merge.newStudent);
+    require(merge.oldStudent !== merge.newStudent, '合并双方不能是同一档案');
+    require(['open', 'confirmed'].includes(merge.status), '合并状态非法');
+    require(Number.isSafeInteger(merge.revision) && merge.revision >= 1 &&
+      merge.resolutions && typeof merge.resolutions === 'object' && !Array.isArray(merge.resolutions),
+      '合并核对版本或归属判定非法');
+    for (const [issueId, resolution] of Object.entries(merge.resolutions)) {
+      require(/^attr-H[1-9]\d*-H[1-9]\d*$/.test(issueId) && MERGE_CHOICES.includes(resolution.choice) &&
+        typeof resolution.note === 'string' && resolution.note.trim() &&
+        mergeOfficers.some(officer => officer.id === resolution.actor), '归属判定记录不完整');
+    }
+    if (merge.status !== 'confirmed') continue;
+    const result = merge.confirmation;
+    require(result && result.status === 'confirmed' && mergeOfficers.some(officer => officer.id === result.confirmedBy) &&
+      typeof result.at === 'string' && Number.isFinite(Date.parse(result.at)) &&
+      typeof result.note === 'string' && Array.isArray(result.ledger), '合并办结记录不完整');
+    let total = 0;
+    for (const row of result.ledger) {
+      require(/^\d{4}-\d{2}-\d{2}$/.test(row.day) && Number.isSafeInteger(row.start) &&
+        Number.isSafeInteger(row.end) && row.end > row.start && row.minutes === row.end - row.start &&
+        Array.isArray(row.sources) && row.sources.length, '合并生效区段非法');
+      total += row.minutes;
+    }
+    require(result.minutes === total, '合并总量与生效区段不一致');
+  }
+}
+
 export function audit(state) {
   require(state?.schema === 1 && Number.isSafeInteger(state.seq) && state.seq >= 0 &&
     Number.isSafeInteger(state.next) && state.next > 0 && state.evidence && state.receipts &&
     Array.isArray(state.claims), '存储格式未知');
   verifyProofs(state.evidence);
   verifyClaims(state);
+  verifyMerges(state);
   const seqs = new Set();
   for (const receipt of Object.values(state.receipts)) {
     require(receipt.result && typeof receipt.signature === 'string' &&

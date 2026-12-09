@@ -1,4 +1,4 @@
-import { conflict, integer, interval, missing, person, shift, words } from './rules.js';
+import { conflict, integer, interval, missing, person, shift, ticket, words } from './rules.js';
 
 export function identity(student, event) {
   return student + '/' + event;
@@ -20,12 +20,14 @@ export function proofOf(state, student, event, rev) {
 export function submission(fields) {
   const who = person(fields.student);
   const event = shift(fields.event);
+  const voucher = ticket(fields.ticket);
   return {
     student: who.id,
     event: event.id,
     rev: integer(fields.rev, 1),
     ...interval(fields, event),
     note: words(fields.note),
+    ...(voucher ? { ticket: voucher } : {}),
   };
 }
 
